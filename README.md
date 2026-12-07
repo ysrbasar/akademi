@@ -4,7 +4,15 @@ Türkiye için veli, öğretmen ve öğrenciyi güvenle buluşturan; öğrenci g
 
 > **Durum:** Faz 1 tamamlandı (kurulum, tasarım sistemi, veritabanı, kimlik doğrulama, RBAC, profiller, ana sayfa, öğretmen arama, üç panel + panel turu, yönetim temel ekranları). Rezervasyon, Zoom, WhatsApp ve ödeme sonraki fazlarda; arayüzde “Faz N” rozetiyle açıkça işaretlidir, sahte veri veya sahte entegrasyon yoktur.
 
-## Hızlı başlangıç
+## En kolay yol: tek komut
+Docker ve Node.js 22+ kurulu bir bilgisayarda (Windows'ta WSL veya Git Bash içinde):
+```bash
+cd ozel-ders
+bash scripts/kurulum.sh
+```
+Betik veritabanını başlatır, gizli anahtarları üretir, kurar, demo veriyi yükler ve uygulamayı http://localhost:3000 adresinde açar. Giriş bilgilerini sonunda ekrana yazar.
+
+## Hızlı başlangıç (elle)
 ```bash
 docker compose up -d postgres
 docker compose exec postgres createdb -U ozelders ozelders_test
