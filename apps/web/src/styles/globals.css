@@ -1,0 +1,124 @@
+@import "tailwindcss";
+@import "@fontsource-variable/plus-jakarta-sans";
+
+/*
+ * Odak tasarım tokenları — tüm renk, tipografi, yarıçap ve gölgeler buradan yönetilir.
+ * Bileşenler ham renk değil, semantik token (primary, muted, border…) kullanır.
+ */
+@theme {
+  --font-sans: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  /* Marka: "Odak mavisi" */
+  --color-brand-50: #eef0ff;
+  --color-brand-100: #e0e3ff;
+  --color-brand-200: #c6cbff;
+  --color-brand-300: #a2a7fd;
+  --color-brand-400: #7d7ff8;
+  --color-brand-500: #615ef0;
+  --color-brand-600: #4c45e2;
+  --color-brand-700: #3f38c7;
+  --color-brand-800: #3430a1;
+  --color-brand-900: #2e2d80;
+  --color-brand-950: #1b1a4a;
+
+  /* Vurgu: sıcak turuncu (yalnızca küçük dokunuşlar için) */
+  --color-accent-50: #fff5ed;
+  --color-accent-100: #ffe8d4;
+  --color-accent-400: #ff9a52;
+  --color-accent-500: #f97b22;
+  --color-accent-600: #e0620c;
+
+  /* Mürekkep (metin ve nötr yüzeyler) */
+  --color-ink-50: #f6f7fb;
+  --color-ink-100: #eceef6;
+  --color-ink-200: #dcdfec;
+  --color-ink-300: #b9bdd3;
+  --color-ink-400: #8d92b0;
+  --color-ink-500: #676c8e;
+  --color-ink-600: #4d5274;
+  --color-ink-700: #3a3e5e;
+  --color-ink-800: #252944;
+  --color-ink-900: #151832;
+
+  /* Durum renkleri */
+  --color-success-50: #ecfaf4;
+  --color-success-600: #0e8f63;
+  --color-success-700: #0b7351;
+  --color-warning-50: #fff8e6;
+  --color-warning-600: #b77400;
+  --color-warning-700: #925c00;
+  --color-danger-50: #fff0f1;
+  --color-danger-600: #d02f40;
+  --color-danger-700: #a92434;
+  --color-info-50: #edf6ff;
+  --color-info-600: #1f6fd1;
+
+  /* Semantik tokenlar */
+  --color-background: #fbfbfe;
+  --color-surface: #ffffff;
+  --color-foreground: var(--color-ink-900);
+  --color-muted: var(--color-ink-500);
+  --color-border: var(--color-ink-200);
+  --color-ring: var(--color-brand-500);
+  --color-primary: var(--color-brand-600);
+  --color-primary-hover: var(--color-brand-700);
+  --color-primary-foreground: #ffffff;
+
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --radius-xl: 1.25rem;
+  --radius-2xl: 1.75rem;
+
+  --shadow-card: 0 1px 2px rgb(21 24 50 / 0.04), 0 4px 16px -4px rgb(21 24 50 / 0.06);
+  --shadow-raised: 0 2px 4px rgb(21 24 50 / 0.04), 0 16px 40px -12px rgb(21 24 50 / 0.16);
+  --shadow-focus: 0 0 0 4px rgb(97 94 240 / 0.18);
+
+  /* Responsive kırılım noktaları (Tailwind varsayılanları + xs) */
+  --breakpoint-xs: 26rem;
+
+  --animate-fade-in: fade-in 160ms ease-out;
+  --animate-slide-up: slide-up 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes slide-up {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: "ss01", "cv11";
+  }
+  h1, h2, h3, h4 {
+    @apply tracking-tight text-ink-900;
+    text-wrap: balance;
+  }
+  p { text-wrap: pretty; }
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+  ::selection { background: var(--color-brand-100); }
+}
+
+@utility container-page {
+  width: 100%;
+  margin-inline: auto;
+  max-width: 76rem;
+  padding-inline: 1rem;
+  @media (width >= 40rem) { padding-inline: 1.5rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

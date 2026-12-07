@@ -69,6 +69,11 @@ describe('Veli → öğrenci profilleri', () => {
     expect(me.body).not.toHaveProperty('notes');
     await student.get('/api/parents/me/students').expect(403);
     await student.get('/api/teachers/me/profile').expect(403);
+    // Öğrenci hesabı veli kontrolündedir: kendi ayarlarını ve parolasını değiştiremez.
+    await student.patch('/api/users/me', { firstName: 'Başka' }).expect(403);
+    await student.put('/api/users/me/preferences', { notifyEmail: false, notifyWhatsapp: false, notifySms: false }).expect(403);
+    await student.post('/api/users/me/consents', { type: 'marketing_email', granted: true }).expect(403);
+    await student.post('/api/auth/change-password', { currentPassword: STRONG_PASSWORD, newPassword: 'Yeni-Guclu-Parola-1' }).expect(403);
 
     await client.post(`/api/parents/me/students/${s.body.id}/login/disable`).expect(200);
     await student.get('/api/students/me').expect(401);

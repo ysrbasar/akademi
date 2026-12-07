@@ -138,6 +138,7 @@ export class AuthController {
   @HttpCode(200)
   @Post('change-password')
   async changePassword(@CurrentUser() user: AuthUser, @Body(new ZodPipe(changePasswordSchema)) body: { currentPassword: string; newPassword: string }, @Req() req: AppRequest) {
+    if (user.roles.every((r) => r === 'student')) throw Errors.forbidden('Öğrenci parolasını veli panelinden veliniz değiştirebilir.');
     await this.auth.changePassword(user.id, user.sessionId, body.currentPassword, body.newPassword, req);
     return { ok: true, message: 'Parolanız değiştirildi. Diğer cihazlardaki oturumlarınız kapatıldı.' };
   }

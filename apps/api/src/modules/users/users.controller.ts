@@ -26,6 +26,11 @@ const preferencesSchema = z.object({
 const USER_MANAGED_CONSENTS = ['marketing_email', 'whatsapp_transactional', 'whatsapp_marketing', 'ai_processing'] as const;
 const consentSchema = z.object({ type: z.enum(USER_MANAGED_CONSENTS), granted: z.boolean() });
 
+/** Öğrenci hesapları veli kontrolündedir: hesap ayarlarını, bildirim ve rıza tercihlerini öğrenci değiştiremez. */
+function assertNotStudentOnly(user: AuthUser) {
+  if (user.roles.every((r) => r === 'student')) throw Errors.forbidden('Öğrenci hesabının ayarlarını yalnızca veli değiştirebilir.');
+}
+
 @ApiTags('users')
 @Controller('users/me')
 export class UsersController {
@@ -43,6 +48,7 @@ export class UsersController {
 
   @Patch()
   async update(@CurrentUser() user: AuthUser, @Body(new ZodPipe(updateMeSchema)) body: z.infer<typeof updateMeSchema>, @Req() req: AppRequest) {
+    assertNotStudentOnly(user);
     const current = await this.prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: { phoneE164: true } });
     try {
       await this.prisma.user.update({
@@ -68,6 +74,7 @@ export class UsersController {
 
   @Put('preferences')
   async setPreferences(@CurrentUser() user: AuthUser, @Body(new ZodPipe(preferencesSchema)) body: z.infer<typeof preferencesSchema>) {
+    assertNotStudentOnly(user);
     if (body.notifyWhatsapp || body.notifySms) {
       const u = await this.prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: { phoneE164: true } });
       if (!u.phoneE164) throw Errors.validation('WhatsApp veya SMS bildirimi için önce telefon numaranızı ekleyin.');
@@ -86,6 +93,7 @@ export class UsersController {
 
   @Post('consents')
   async setConsent(@CurrentUser() user: AuthUser, @Body(new ZodPipe(consentSchema)) body: z.infer<typeof consentSchema>, @Req() req: AppRequest) {
+    assertNotStudentOnly(user);
     await this.prisma.userConsent.create({ data: { userId: user.id, type: body.type, granted: body.granted, version: CONSENT_VERSION, source: 'settings', ipMasked: maskIp(req.ip) } });
     await this.audit.record({ action: 'user.consent_changed', actorUserId: user.id, actorRoles: user.roles, entityType: 'user', entityId: user.id, metadata: body, req });
     return this.consents(user);
