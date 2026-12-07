@@ -37,6 +37,7 @@ export function TourOverlay({ title, steps, index, onPrev, onNext, onSkip, onPau
   const [rect, setRect] = useState<Rect | null>(null);
   const [isMobile, setIsMobile] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
+  const [cardH, setCardH] = useState(0);
 
   const measure = useCallback(() => {
     setIsMobile(window.innerWidth < 640);
@@ -70,6 +71,16 @@ export function TourOverlay({ title, steps, index, onPrev, onNext, onSkip, onPau
     cardRef.current?.focus();
   }, [index]);
 
+  // Kartın yüksekliği adımdaki metne göre değişir; konum hesabı için ölçülür.
+  useLayoutEffect(() => {
+    const el = cardRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setCardH(el.offsetHeight));
+    ro.observe(el);
+    setCardH(el.offsetHeight);
+    return () => ro.disconnect();
+  }, [index]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onPause();
@@ -80,15 +91,24 @@ export function TourOverlay({ title, steps, index, onPrev, onNext, onSkip, onPau
     return () => window.removeEventListener('keydown', onKey);
   }, [index, isLast, onFinish, onNext, onPause, onPrev]);
 
-  // Kart konumu (masaüstü): hedefin altına, sığmazsa üstüne; yatayda ekranda kalacak şekilde.
+  // Kart konumu (masaüstü): kartın gerçek yüksekliği ölçülür; hedefi örtmeyen ilk konum seçilir
+  // (alt → üst → sağ → sol). Hiçbiri sığmazsa ekranın sağ alt köşesine yerleşir.
   let cardStyle: React.CSSProperties = {};
   if (!isMobile && rect) {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const below = rect.top + rect.height + 12;
-    const top = below + 260 < vh ? below : Math.max(12, rect.top - 12 - 260);
-    const left = Math.min(Math.max(12, rect.left), vw - CARD_W - 12);
-    cardStyle = { top, left, width: CARD_W };
+    const h = cardH || 260;
+    const M = 12;
+    const clampTop = (t: number) => Math.min(Math.max(M, t), Math.max(M, vh - h - M));
+    const clampLeft = (l: number) => Math.min(Math.max(M, l), Math.max(M, vw - CARD_W - M));
+    const bottom = rect.top + rect.height;
+    const right = rect.left + rect.width;
+    if (bottom + M + h <= vh - M) cardStyle = { top: bottom + M, left: clampLeft(rect.left) };
+    else if (rect.top - M - h >= M) cardStyle = { top: rect.top - M - h, left: clampLeft(rect.left) };
+    else if (right + M + CARD_W <= vw - M) cardStyle = { top: clampTop(rect.top), left: right + M };
+    else if (rect.left - M - CARD_W >= M) cardStyle = { top: clampTop(rect.top), left: rect.left - M - CARD_W };
+    else cardStyle = { top: vh - h - M, left: vw - CARD_W - M };
+    cardStyle.width = CARD_W;
   }
 
   return (
