@@ -1,0 +1,1519 @@
+// Odak — Özel Ders Pazaryeri veritabanı şeması
+// Kurallar:
+//  * Tüm zamanlar UTC (timestamptz) tutulur; arayüzde Europe/Istanbul gösterilir.
+//  * Tüm tutarlar kuruş cinsinden Int/BigInt tutulur (float yok).
+//  * Kimlikler UUIDv7 (zaman sıralı; cursor pagination için uygun, tahmin edilemez).
+//  * Prisma'nın ifade edemediği kısıtlar (exclusion constraint, check, trigger, RLS)
+//    migration SQL'lerinde elle eklenmiştir: bkz. prisma/migrations ve docs/DATABASE_SCHEMA.md
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ───────────────────────────── ENUM'LAR ─────────────────────────────
+
+enum Role {
+  super_admin
+  admin
+  support
+  teacher
+  parent
+  student
+}
+
+enum UserStatus {
+  active
+  suspended
+  deleted
+}
+
+enum AuthTokenType {
+  email_verification
+  password_reset
+  phone_verification
+}
+
+enum ConsentType {
+  terms_of_use
+  kvkk_notice_ack
+  marketing_email
+  whatsapp_transactional
+  whatsapp_marketing
+  sms_transactional
+  ai_processing
+  lesson_recording
+}
+
+enum VerificationStep {
+  email
+  phone
+  identity
+  education
+  additional
+  admin_approval
+}
+
+enum VerificationStatus {
+  not_started
+  pending
+  in_review
+  approved
+  rejected
+}
+
+enum DocumentType {
+  identity
+  diploma
+  student_certificate
+  teaching_certificate
+  criminal_record
+  other
+}
+
+enum DocumentScanStatus {
+  pending
+  clean
+  infected
+  error
+}
+
+enum LessonMode {
+  online
+  in_person
+}
+
+enum LessonType {
+  trial
+  regular
+}
+
+enum TrialPricePolicy {
+  free
+  paid
+}
+
+enum ExamGoal {
+  lgs
+  yks_tyt
+  yks_ayt
+  yks_ydt
+  okul_destek
+  yabanci_dil
+  diger
+}
+
+enum SchoolType {
+  devlet
+  ozel
+  diger
+}
+
+enum AvailabilityExceptionType {
+  blocked
+  extra
+}
+
+enum BookingStatus {
+  draft
+  pending_payment
+  confirmed
+  rescheduled
+  cancelled
+  completed
+  no_show
+  refunded
+  disputed
+}
+
+enum LessonSessionStatus {
+  scheduled
+  in_progress
+  ended
+  cancelled
+}
+
+enum PublishStatus {
+  draft
+  published
+}
+
+enum HomeworkStatus {
+  assigned
+  submitted
+  reviewed
+  cancelled
+}
+
+enum PaymentStatus {
+  created
+  pending
+  succeeded
+  failed
+  cancelled
+  refunded
+  partially_refunded
+}
+
+enum RefundStatus {
+  requested
+  pending
+  succeeded
+  failed
+}
+
+enum PayoutStatus {
+  scheduled
+  pending
+  paid
+  failed
+}
+
+enum CommissionRuleType {
+  tiered
+  teacher_referred
+}
+
+enum EarningEntryType {
+  earning
+  reversal
+  payout
+  adjustment
+}
+
+enum EarningEntryStatus {
+  pending
+  available
+  paid
+  void
+}
+
+enum RelationSource {
+  platform
+  teacher_referred
+}
+
+enum ZoomMeetingStatus {
+  pending_creation
+  created
+  updated
+  cancelled
+  failed
+}
+
+enum WhatsAppTemplateCategory {
+  utility
+  marketing
+  authentication
+}
+
+enum MessageStatus {
+  queued
+  sent
+  delivered
+  read
+  failed
+}
+
+enum JobStatus {
+  pending
+  processing
+  done
+  failed
+  dead
+}
+
+enum NotificationChannel {
+  in_app
+  email
+  whatsapp
+  sms
+}
+
+enum ReviewStatus {
+  pending
+  published
+  hidden
+}
+
+enum TicketStatus {
+  open
+  waiting_user
+  waiting_staff
+  resolved
+  closed
+}
+
+enum TicketPriority {
+  low
+  normal
+  high
+  urgent
+}
+
+enum OnboardingTourKey {
+  parent
+  teacher
+  student
+}
+
+enum OnboardingStatus {
+  not_started
+  in_progress
+  completed
+  skipped
+}
+
+// ───────────────────────── KULLANICI VE YETKİ ─────────────────────────
+
+model User {
+  id               String     @id @default(uuid(7)) @db.Uuid
+  email            String?    @unique @db.VarChar(254)
+  emailVerifiedAt  DateTime?  @map("email_verified_at") @db.Timestamptz(3)
+  phoneE164        String?    @unique @map("phone_e164") @db.VarChar(16)
+  phoneVerifiedAt  DateTime?  @map("phone_verified_at") @db.Timestamptz(3)
+  /// Yalnızca veliye bağlı öğrenci hesapları için (e-postasız giriş).
+  username         String?    @unique @db.VarChar(30)
+  passwordHash     String     @map("password_hash")
+  firstName        String     @map("first_name") @db.VarChar(60)
+  lastName         String     @map("last_name") @db.VarChar(60)
+  status           UserStatus @default(active)
+  mfaEnabled       Boolean    @default(false) @map("mfa_enabled")
+  /// AES-256-GCM ile şifrelenmiş TOTP sırrı (anahtar ortam değişkeninde).
+  mfaSecretEnc     String?    @map("mfa_secret_enc")
+  mfaPendingSecretEnc String? @map("mfa_pending_secret_enc")
+  failedLoginCount Int        @default(0) @map("failed_login_count")
+  lockedUntil      DateTime?  @map("locked_until") @db.Timestamptz(3)
+  lastLoginAt      DateTime?  @map("last_login_at") @db.Timestamptz(3)
+  passwordChangedAt DateTime? @map("password_changed_at") @db.Timestamptz(3)
+  createdAt        DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt        DateTime?  @map("deleted_at") @db.Timestamptz(3)
+
+  roles              UserRole[]           @relation("UserRoles")
+  rolesGranted       UserRole[]           @relation("RoleGrantedBy")
+  sessions           UserSession[]
+  authTokens         AuthToken[]
+  consents           UserConsent[]
+  preferences        UserPreference?
+  parentProfile      ParentProfile?
+  studentProfile     StudentProfile?      @relation("StudentAccount")
+  studentsCreated    StudentProfile[]     @relation("StudentCreatedBy")
+  teacherProfile     TeacherProfile?
+  favorites          Favorite[]
+  notifications      Notification[]
+  onboarding         OnboardingProgress[]
+  supportTickets     SupportTicket[]      @relation("TicketRequester")
+  assignedTickets    SupportTicket[]      @relation("TicketAssignee")
+  supportMessages    SupportMessage[]
+  auditLogs          AuditLog[]
+  bookingsMade       Booking[]            @relation("BookedBy")
+  bookingStatusChanges BookingStatusHistory[]
+  payments           PaymentTransaction[]
+  reviewsWritten     Review[]
+  whatsappContact    WhatsAppContact?
+  notificationJobs   NotificationJob[]
+  verificationReviews TeacherVerification[]
+
+  @@index([status])
+  @@index([createdAt])
+  @@map("users")
+}
+
+model UserRole {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  role        Role
+  grantedById String?  @map("granted_by_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user      User  @relation("UserRoles", fields: [userId], references: [id], onDelete: Cascade)
+  grantedBy User? @relation("RoleGrantedBy", fields: [grantedById], references: [id], onDelete: SetNull)
+
+  @@unique([userId, role])
+  @@index([role])
+  @@map("user_roles")
+}
+
+/// Cihaz / oturum. Refresh token ailesi bu kayda bağlıdır; iptal edilince tüm aile geçersizleşir.
+model UserSession {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  userAgent     String?   @map("user_agent") @db.VarChar(400)
+  /// IP adresi maskelenerek tutulur (IPv4 son oktet / IPv6 son 80 bit sıfırlanır).
+  ipMasked      String?   @map("ip_masked") @db.VarChar(64)
+  deviceLabel   String?   @map("device_label") @db.VarChar(120)
+  mfaVerifiedAt DateTime? @map("mfa_verified_at") @db.Timestamptz(3)
+  lastSeenAt    DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(3)
+  expiresAt     DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt     DateTime? @map("revoked_at") @db.Timestamptz(3)
+  revokedReason String?   @map("revoked_reason") @db.VarChar(60)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshTokens RefreshToken[]
+
+  @@index([userId, revokedAt])
+  @@map("user_sessions")
+}
+
+/// Refresh token rotasyonu: her kullanımda yenisi üretilir; kullanılmış bir token
+/// tekrar gelirse (çalınma şüphesi) tüm oturum iptal edilir.
+model RefreshToken {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  sessionId String    @map("session_id") @db.Uuid
+  /// SHA-256(token) — düz token asla saklanmaz.
+  tokenHash String    @unique @map("token_hash") @db.Char(64)
+  parentId  String?   @map("parent_id") @db.Uuid
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  session UserSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+  @@map("refresh_tokens")
+}
+
+/// E-posta doğrulama, parola sıfırlama vb. tek kullanımlık tokenlar (hash'li).
+model AuthToken {
+  id        String        @id @default(uuid(7)) @db.Uuid
+  userId    String        @map("user_id") @db.Uuid
+  type      AuthTokenType
+  tokenHash String        @unique @map("token_hash") @db.Char(64)
+  expiresAt DateTime      @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime?     @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+  @@map("auth_tokens")
+}
+
+model ParentProfile {
+  userId    String   @id @map("user_id") @db.Uuid
+  city      String?  @db.VarChar(60)
+  district  String?  @db.VarChar(60)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  guardians StudentGuardian[]
+
+  @@map("parent_profiles")
+}
+
+/// Öğrenci profili. 18 yaş altı öğrenciler veli tarafından oluşturulur;
+/// giriş hesabı (userId) isteğe bağlıdır ve veli yetkilerini ortadan kaldırmaz.
+model StudentProfile {
+  id              String      @id @default(uuid(7)) @db.Uuid
+  userId          String?     @unique @map("user_id") @db.Uuid
+  firstName       String      @map("first_name") @db.VarChar(60)
+  lastName        String?     @map("last_name") @db.VarChar(60)
+  birthDate       DateTime    @map("birth_date") @db.Date
+  gradeLevelCode  String      @map("grade_level_code") @db.VarChar(20)
+  examGoal        ExamGoal    @map("exam_goal")
+  schoolType      SchoolType? @map("school_type")
+  notes           String?     @db.VarChar(500)
+  avatarColor     String      @default("indigo") @map("avatar_color") @db.VarChar(20)
+  createdByUserId String      @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt       DateTime?   @map("deleted_at") @db.Timestamptz(3)
+
+  account        User?                  @relation("StudentAccount", fields: [userId], references: [id], onDelete: SetNull)
+  createdBy      User                   @relation("StudentCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  gradeLevel     GradeLevel             @relation(fields: [gradeLevelCode], references: [code])
+  guardians      StudentGuardian[]
+  learningGoals  StudentLearningGoal[]
+  subjects       StudentSubject[]
+  bookings       Booking[]
+  homework       Homework[]
+  submissions    HomeworkSubmission[]
+  progressReports ProgressReport[]
+  assessments    StudentAssessment[]
+  learningProgress LearningProgress[]
+  reviews        Review[]
+  teacherRelations TeacherStudentRelation[]
+  consents       UserConsent[]
+
+  @@index([createdByUserId])
+  @@map("student_profiles")
+}
+
+/// Veli–öğrenci yetki ilişkisi. Bir veli birden fazla öğrenciye sahip olabilir;
+/// ileride ikinci veli eklenebilmesi için ayrı tablo.
+model StudentGuardian {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  parentUserId String   @map("parent_user_id") @db.Uuid
+  studentId    String   @map("student_id") @db.Uuid
+  relationship String   @default("veli") @db.VarChar(30)
+  isPrimary    Boolean  @default(true) @map("is_primary")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  parent  ParentProfile  @relation(fields: [parentUserId], references: [userId], onDelete: Cascade)
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([parentUserId, studentId])
+  @@index([studentId])
+  @@map("student_guardians")
+}
+
+model TeacherProfile {
+  id                   String               @id @default(uuid(7)) @db.Uuid
+  userId               String               @unique @map("user_id") @db.Uuid
+  slug                 String               @unique @db.VarChar(80)
+  headline             String?              @db.VarChar(120)
+  bio                  String?              @db.VarChar(3000)
+  teachingStyle        String?              @map("teaching_style") @db.VarChar(1500)
+  experienceYears      Int                  @default(0) @map("experience_years")
+  educationSummary     String?              @map("education_summary") @db.VarChar(200)
+  city                 String?              @db.VarChar(60)
+  district             String?              @db.VarChar(60)
+  offersOnline         Boolean              @default(true) @map("offers_online")
+  offersInPerson       Boolean              @default(false) @map("offers_in_person")
+  hourlyRateKurus      Int?                 @map("hourly_rate_kurus")
+  trialPricePolicy     TrialPricePolicy     @default(free) @map("trial_price_policy")
+  trialPriceKurus      Int?                 @map("trial_price_kurus")
+  lessonDurations      Int[]                @default([60]) @map("lesson_durations")
+  photoKey             String?              @map("photo_key") @db.VarChar(200)
+  introVideoUrl        String?              @map("intro_video_url") @db.VarChar(300)
+  /// Herkese açık profil yayında mı (yönetici onayı + asgari alanlar gerekir).
+  isPublished          Boolean              @default(false) @map("is_published")
+  publishedAt          DateTime?            @map("published_at") @db.Timestamptz(3)
+  identityVerified     Boolean              @default(false) @map("identity_verified")
+  educationVerified    Boolean              @default(false) @map("education_verified")
+  experienceReviewed   Boolean              @default(false) @map("experience_reviewed")
+  /// Puan ortalaması x100 (4,85 → 485) — denormalize, değerlendirmelerden hesaplanır.
+  ratingAvgX100        Int                  @default(0) @map("rating_avg_x100")
+  ratingCount          Int                  @default(0) @map("rating_count")
+  completedLessonCount Int                  @default(0) @map("completed_lesson_count")
+  profileViewCount     Int                  @default(0) @map("profile_view_count")
+  /// Şeffaf sıralama puanı (bkz. docs/ARCHITECTURE.md → Sıralama). Ücretle değiştirilemez.
+  rankingScore         Int                  @default(0) @map("ranking_score")
+  createdAt            DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user             User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subjects         TeacherSubject[]
+  gradeLevels      TeacherGradeLevel[]
+  examGoals        TeacherExamGoal[]
+  educations       TeacherEducation[]
+  verifications    TeacherVerification[]
+  documents        TeacherDocument[]
+  availabilityRules AvailabilityRule[]
+  availabilityExceptions AvailabilityException[]
+  bookings         Booking[]
+  lessonNotes      LessonNote[]
+  homework         Homework[]
+  payouts          Payout[]
+  earnings         TeacherEarning[]
+  reviews          Review[]
+  favorites        Favorite[]
+  studentRelations TeacherStudentRelation[]
+  commissionRules  CommissionRule[]
+  progressReports  ProgressReport[]
+
+  @@index([isPublished, rankingScore(sort: Desc)])
+  @@index([city])
+  @@index([hourlyRateKurus])
+  @@map("teacher_profiles")
+}
+
+model TeacherEducation {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  teacherId   String   @map("teacher_id") @db.Uuid
+  institution String   @db.VarChar(160)
+  department  String?  @db.VarChar(160)
+  degree      String   @db.VarChar(60)
+  startYear   Int?     @map("start_year")
+  endYear     Int?     @map("end_year")
+  isVerified  Boolean  @default(false) @map("is_verified")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  teacher TeacherProfile @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@index([teacherId])
+  @@map("teacher_educations")
+}
+
+model TeacherVerification {
+  id           String             @id @default(uuid(7)) @db.Uuid
+  teacherId    String             @map("teacher_id") @db.Uuid
+  step         VerificationStep
+  status       VerificationStatus @default(not_started)
+  reviewedById String?            @map("reviewed_by_id") @db.Uuid
+  reviewedAt   DateTime?          @map("reviewed_at") @db.Timestamptz(3)
+  /// Ret gerekçesi öğretmene gösterilir; iç notlar ayrı tutulur.
+  publicNote   String?            @map("public_note") @db.VarChar(500)
+  internalNote String?            @map("internal_note") @db.VarChar(1000)
+  createdAt    DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  teacher    TeacherProfile    @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  reviewedBy User?             @relation(fields: [reviewedById], references: [id], onDelete: SetNull)
+  documents  TeacherDocument[]
+
+  @@unique([teacherId, step])
+  @@index([status])
+  @@map("teacher_verifications")
+}
+
+/// Hassas belgeler: özel depolama, rastgele anahtar, süreli imzalı URL, erişim audit log'a yazılır.
+model TeacherDocument {
+  id             String             @id @default(uuid(7)) @db.Uuid
+  teacherId      String             @map("teacher_id") @db.Uuid
+  verificationId String?            @map("verification_id") @db.Uuid
+  type           DocumentType
+  storageKey     String             @unique @map("storage_key") @db.VarChar(200)
+  mimeType       String             @map("mime_type") @db.VarChar(100)
+  sizeBytes      Int                @map("size_bytes")
+  sha256         String             @db.Char(64)
+  scanStatus     DocumentScanStatus @default(pending) @map("scan_status")
+  status         VerificationStatus @default(pending)
+  retentionUntil DateTime?          @map("retention_until") @db.Timestamptz(3)
+  uploadedAt     DateTime           @default(now()) @map("uploaded_at") @db.Timestamptz(3)
+  deletedAt      DateTime?          @map("deleted_at") @db.Timestamptz(3)
+
+  teacher      TeacherProfile       @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  verification TeacherVerification? @relation(fields: [verificationId], references: [id], onDelete: SetNull)
+
+  @@index([teacherId, type])
+  @@map("teacher_documents")
+}
+
+/// Rıza ve beyan kayıtları — eklemeli (append-only). Son kayıt geçerlidir.
+model UserConsent {
+  id        String      @id @default(uuid(7)) @db.Uuid
+  userId    String      @map("user_id") @db.Uuid
+  /// Rıza bir öğrenci adına veli tarafından veriliyorsa.
+  studentId String?     @map("student_id") @db.Uuid
+  type      ConsentType
+  granted   Boolean
+  version   String      @db.VarChar(20)
+  source    String      @db.VarChar(40)
+  ipMasked  String?     @map("ip_masked") @db.VarChar(64)
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user    User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  student StudentProfile? @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type, createdAt(sort: Desc)])
+  @@map("user_consents")
+}
+
+model UserPreference {
+  userId           String   @id @map("user_id") @db.Uuid
+  locale           String   @default("tr-TR") @db.VarChar(10)
+  notifyEmail      Boolean  @default(true) @map("notify_email")
+  notifyWhatsapp   Boolean  @default(false) @map("notify_whatsapp")
+  notifySms        Boolean  @default(false) @map("notify_sms")
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_preferences")
+}
+
+// ─────────────────────────────── EĞİTİM ───────────────────────────────
+
+model Category {
+  id        String     @id @default(uuid(7)) @db.Uuid
+  slug      String     @unique @db.VarChar(80)
+  name      String     @db.VarChar(80)
+  parentId  String?    @map("parent_id") @db.Uuid
+  sortOrder Int        @default(0) @map("sort_order")
+  isActive  Boolean    @default(true) @map("is_active")
+
+  parent   Category?  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children Category[] @relation("CategoryTree")
+  subjects Subject[]
+
+  @@map("categories")
+}
+
+model Subject {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  categoryId     String   @map("category_id") @db.Uuid
+  slug           String   @unique @db.VarChar(80)
+  name           String   @db.VarChar(80)
+  isActive       Boolean  @default(true) @map("is_active")
+  sortOrder      Int      @default(0) @map("sort_order")
+  seoTitle       String?  @map("seo_title") @db.VarChar(70)
+  seoDescription String?  @map("seo_description") @db.VarChar(170)
+
+  category         Category          @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  teachers         TeacherSubject[]
+  students         StudentSubject[]
+  learningOutcomes LearningOutcome[]
+  learningProgress LearningProgress[]
+
+  @@index([categoryId])
+  @@map("subjects")
+}
+
+model GradeLevel {
+  code      String @id @db.VarChar(20)
+  name      String @db.VarChar(60)
+  stage     String @db.VarChar(20)
+  sortOrder Int    @map("sort_order")
+
+  teachers         TeacherGradeLevel[]
+  students         StudentProfile[]
+  learningOutcomes LearningOutcome[]
+
+  @@map("grade_levels")
+}
+
+model TeacherSubject {
+  teacherId String @map("teacher_id") @db.Uuid
+  subjectId String @map("subject_id") @db.Uuid
+
+  teacher TeacherProfile @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  subject Subject        @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+
+  @@id([teacherId, subjectId])
+  @@index([subjectId])
+  @@map("teacher_subjects")
+}
+
+model TeacherGradeLevel {
+  teacherId      String @map("teacher_id") @db.Uuid
+  gradeLevelCode String @map("grade_level_code") @db.VarChar(20)
+
+  teacher    TeacherProfile @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  gradeLevel GradeLevel     @relation(fields: [gradeLevelCode], references: [code], onDelete: Restrict)
+
+  @@id([teacherId, gradeLevelCode])
+  @@index([gradeLevelCode])
+  @@map("teacher_grade_levels")
+}
+
+model TeacherExamGoal {
+  teacherId String   @map("teacher_id") @db.Uuid
+  examGoal  ExamGoal @map("exam_goal")
+
+  teacher TeacherProfile @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@id([teacherId, examGoal])
+  @@index([examGoal])
+  @@map("teacher_exam_goals")
+}
+
+model StudentLearningGoal {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  studentId   String    @map("student_id") @db.Uuid
+  examGoal    ExamGoal  @map("exam_goal")
+  description String?   @db.VarChar(500)
+  targetDate  DateTime? @map("target_date") @db.Date
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId])
+  @@map("student_learning_goals")
+}
+
+model StudentSubject {
+  studentId String @map("student_id") @db.Uuid
+  subjectId String @map("subject_id") @db.Uuid
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  subject Subject        @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+
+  @@id([studentId, subjectId])
+  @@map("student_subjects")
+}
+
+/// MEB kazanımları gibi öğrenme çıktıları.
+model LearningOutcome {
+  id             String  @id @default(uuid(7)) @db.Uuid
+  subjectId      String  @map("subject_id") @db.Uuid
+  gradeLevelCode String? @map("grade_level_code") @db.VarChar(20)
+  code           String  @db.VarChar(40)
+  title          String  @db.VarChar(300)
+
+  subject    Subject     @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  gradeLevel GradeLevel? @relation(fields: [gradeLevelCode], references: [code])
+
+  @@unique([subjectId, code])
+  @@map("learning_outcomes")
+}
+
+// ───────────────────────────── REZERVASYON ─────────────────────────────
+
+/// Haftalık müsaitlik (Europe/Istanbul yerel saatine göre dakika cinsinden).
+model AvailabilityRule {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  teacherId   String    @map("teacher_id") @db.Uuid
+  /// 1 = Pazartesi … 7 = Pazar (ISO 8601)
+  weekday     Int       @db.SmallInt
+  startMinute Int       @map("start_minute") @db.SmallInt
+  endMinute   Int       @map("end_minute") @db.SmallInt
+  validFrom   DateTime? @map("valid_from") @db.Date
+  validTo     DateTime? @map("valid_to") @db.Date
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  teacher TeacherProfile @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@index([teacherId, weekday])
+  @@map("availability_rules")
+}
+
+model AvailabilityException {
+  id        String                    @id @default(uuid(7)) @db.Uuid
+  teacherId String                    @map("teacher_id") @db.Uuid
+  type      AvailabilityExceptionType
+  startsAt  DateTime                  @map("starts_at") @db.Timestamptz(3)
+  endsAt    DateTime                  @map("ends_at") @db.Timestamptz(3)
+  reason    String?                   @db.VarChar(200)
+  createdAt DateTime                  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  teacher TeacherProfile @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@index([teacherId, startsAt])
+  @@map("availability_exceptions")
+}
+
+/// Rezervasyon. Aynı öğretmen (ve aynı öğrenci) için aktif rezervasyonların zaman aralığı
+/// çakışamaz: veritabanında GiST exclusion constraint ile garanti edilir.
+model Booking {
+  id                 String        @id @default(uuid(7)) @db.Uuid
+  teacherId          String        @map("teacher_id") @db.Uuid
+  studentId          String        @map("student_id") @db.Uuid
+  bookedByUserId     String        @map("booked_by_user_id") @db.Uuid
+  lessonType         LessonType    @map("lesson_type")
+  mode               LessonMode    @default(online)
+  status             BookingStatus @default(draft)
+  startsAt           DateTime      @map("starts_at") @db.Timestamptz(3)
+  endsAt             DateTime      @map("ends_at") @db.Timestamptz(3)
+  priceKurus         Int           @map("price_kurus")
+  currency           String        @default("TRY") @db.Char(3)
+  subjectId          String?       @map("subject_id") @db.Uuid
+  idempotencyKey     String        @unique @map("idempotency_key") @db.VarChar(80)
+  cancellationReason String?       @map("cancellation_reason") @db.VarChar(500)
+  cancelledById      String?       @map("cancelled_by_id") @db.Uuid
+  createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  teacher       TeacherProfile         @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+  student       StudentProfile         @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  bookedBy      User                   @relation("BookedBy", fields: [bookedByUserId], references: [id], onDelete: Restrict)
+  statusHistory BookingStatusHistory[]
+  lessonSession LessonSession?
+  zoomMeeting   ZoomMeeting?
+  payments      PaymentTransaction[]
+  review        Review?
+  trialAssessment TrialAssessment?
+  earnings      TeacherEarning[]
+
+  @@index([teacherId, startsAt])
+  @@index([studentId, startsAt])
+  @@index([bookedByUserId, createdAt])
+  @@index([status, startsAt])
+  @@map("bookings")
+}
+
+model BookingStatusHistory {
+  id          String         @id @default(uuid(7)) @db.Uuid
+  bookingId   String         @map("booking_id") @db.Uuid
+  fromStatus  BookingStatus? @map("from_status")
+  toStatus    BookingStatus  @map("to_status")
+  actorUserId String?        @map("actor_user_id") @db.Uuid
+  reason      String?        @db.VarChar(500)
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  actor   User?   @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([bookingId, createdAt])
+  @@map("booking_status_history")
+}
+
+/// Tanışma / seviye tespit dersi sonucu.
+model TrialAssessment {
+  id                   String   @id @default(uuid(7)) @db.Uuid
+  bookingId            String   @unique @map("booking_id") @db.Uuid
+  level                String   @db.VarChar(200)
+  needs                String   @db.VarChar(1000)
+  goals                String   @db.VarChar(1000)
+  recommendedFrequency String   @map("recommended_frequency") @db.VarChar(100)
+  initialPlan          String   @map("initial_plan") @db.VarChar(2000)
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@map("trial_assessments")
+}
+
+model LessonSession {
+  id              String              @id @default(uuid(7)) @db.Uuid
+  bookingId       String              @unique @map("booking_id") @db.Uuid
+  status          LessonSessionStatus @default(scheduled)
+  actualStartedAt DateTime?           @map("actual_started_at") @db.Timestamptz(3)
+  actualEndedAt   DateTime?           @map("actual_ended_at") @db.Timestamptz(3)
+  createdAt       DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  booking    Booking            @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  attendance LessonAttendance[]
+  note       LessonNote?
+  homework   Homework[]
+
+  @@map("lesson_sessions")
+}
+
+model LessonAttendance {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  lessonSessionId String    @map("lesson_session_id") @db.Uuid
+  participantRole Role      @map("participant_role")
+  participantRef  String    @map("participant_ref") @db.VarChar(80)
+  joinedAt        DateTime  @map("joined_at") @db.Timestamptz(3)
+  leftAt          DateTime? @map("left_at") @db.Timestamptz(3)
+  source          String    @default("zoom_webhook") @db.VarChar(30)
+
+  lessonSession LessonSession @relation(fields: [lessonSessionId], references: [id], onDelete: Cascade)
+
+  @@index([lessonSessionId])
+  @@map("lesson_attendance")
+}
+
+/// Ders özeti. AI taslağı (aiDraft) öğretmen onayı olmadan veli/öğrenciye gösterilmez.
+model LessonNote {
+  id              String        @id @default(uuid(7)) @db.Uuid
+  lessonSessionId String        @unique @map("lesson_session_id") @db.Uuid
+  teacherId       String        @map("teacher_id") @db.Uuid
+  topicsCovered   String?       @map("topics_covered") @db.VarChar(2000)
+  outcomes        String?       @db.VarChar(2000)
+  strengths       String?       @db.VarChar(2000)
+  gaps            String?       @db.VarChar(2000)
+  nextGoal        String?       @map("next_goal") @db.VarChar(1000)
+  /// Yalnızca öğretmenin gördüğü özel not.
+  privateNotes    String?       @map("private_notes") @db.VarChar(2000)
+  aiDraft         Json?         @map("ai_draft")
+  aiAssisted      Boolean       @default(false) @map("ai_assisted")
+  status          PublishStatus @default(draft)
+  publishedAt     DateTime?     @map("published_at") @db.Timestamptz(3)
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  lessonSession LessonSession  @relation(fields: [lessonSessionId], references: [id], onDelete: Cascade)
+  teacher       TeacherProfile @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+
+  @@index([teacherId])
+  @@map("lesson_notes")
+}
+
+model Homework {
+  id              String         @id @default(uuid(7)) @db.Uuid
+  lessonSessionId String?        @map("lesson_session_id") @db.Uuid
+  teacherId       String         @map("teacher_id") @db.Uuid
+  studentId       String         @map("student_id") @db.Uuid
+  title           String         @db.VarChar(160)
+  description     String?        @db.VarChar(4000)
+  dueAt           DateTime?      @map("due_at") @db.Timestamptz(3)
+  status          HomeworkStatus @default(assigned)
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  lessonSession LessonSession?       @relation(fields: [lessonSessionId], references: [id], onDelete: SetNull)
+  teacher       TeacherProfile       @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+  student       StudentProfile       @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  submissions   HomeworkSubmission[]
+
+  @@index([studentId, dueAt])
+  @@index([teacherId])
+  @@map("homework")
+}
+
+model HomeworkSubmission {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  homeworkId  String    @map("homework_id") @db.Uuid
+  studentId   String    @map("student_id") @db.Uuid
+  content     String?   @db.VarChar(4000)
+  fileKey     String?   @map("file_key") @db.VarChar(200)
+  feedback    String?   @db.VarChar(2000)
+  submittedAt DateTime  @default(now()) @map("submitted_at") @db.Timestamptz(3)
+  reviewedAt  DateTime? @map("reviewed_at") @db.Timestamptz(3)
+
+  homework Homework       @relation(fields: [homeworkId], references: [id], onDelete: Cascade)
+  student  StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([homeworkId])
+  @@map("homework_submissions")
+}
+
+// ─────────────────────────────── ÖDEME ───────────────────────────────
+// Sağlayıcı bağımsız. Kart verisi ASLA tutulmaz. Başarı yalnızca sunucu tarafı doğrulama
+// (sağlayıcı API'si veya imzalı webhook) ile kabul edilir.
+
+model PaymentTransaction {
+  id                 String        @id @default(uuid(7)) @db.Uuid
+  bookingId          String?       @map("booking_id") @db.Uuid
+  payerUserId        String        @map("payer_user_id") @db.Uuid
+  provider           String        @db.VarChar(40)
+  providerPaymentId  String?       @map("provider_payment_id") @db.VarChar(120)
+  idempotencyKey     String        @unique @map("idempotency_key") @db.VarChar(80)
+  amountKurus        Int           @map("amount_kurus")
+  currency           String        @default("TRY") @db.Char(3)
+  status             PaymentStatus @default(created)
+  /// İşlem anındaki komisyon kırılımı — sonradan oran değişse de değişmez.
+  commissionRateBps  Int?          @map("commission_rate_bps")
+  commissionKurus    Int?          @map("commission_kurus")
+  providerFeeKurus   Int?          @map("provider_fee_kurus")
+  teacherNetKurus    Int?          @map("teacher_net_kurus")
+  failureCode        String?       @map("failure_code") @db.VarChar(60)
+  verifiedAt         DateTime?     @map("verified_at") @db.Timestamptz(3)
+  createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  booking    Booking?          @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  payer      User              @relation(fields: [payerUserId], references: [id], onDelete: Restrict)
+  refunds    Refund[]
+  commission Commission?
+  invoices   Invoice[]
+  earnings   TeacherEarning[]
+
+  @@unique([provider, providerPaymentId])
+  @@index([bookingId])
+  @@index([payerUserId, createdAt])
+  @@index([status])
+  @@map("payment_transactions")
+}
+
+model PaymentWebhookEvent {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  provider       String    @db.VarChar(40)
+  eventId        String    @map("event_id") @db.VarChar(160)
+  type           String    @db.VarChar(80)
+  /// Hassas alanlar ayıklanmış yük.
+  payload        Json
+  signatureValid Boolean   @map("signature_valid")
+  processedAt    DateTime? @map("processed_at") @db.Timestamptz(3)
+  attempts       Int       @default(0)
+  lastError      String?   @map("last_error") @db.VarChar(1000)
+  receivedAt     DateTime  @default(now()) @map("received_at") @db.Timestamptz(3)
+
+  @@unique([provider, eventId])
+  @@map("payment_webhook_events")
+}
+
+model Refund {
+  id                   String       @id @default(uuid(7)) @db.Uuid
+  paymentTransactionId String       @map("payment_transaction_id") @db.Uuid
+  amountKurus          Int          @map("amount_kurus")
+  reason               String       @db.VarChar(500)
+  status               RefundStatus @default(requested)
+  providerRefundId     String?      @map("provider_refund_id") @db.VarChar(120)
+  idempotencyKey       String       @unique @map("idempotency_key") @db.VarChar(80)
+  requestedById        String?      @map("requested_by_id") @db.Uuid
+  createdAt            DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  payment PaymentTransaction @relation(fields: [paymentTransactionId], references: [id], onDelete: Restrict)
+
+  @@index([paymentTransactionId])
+  @@map("refunds")
+}
+
+model Payout {
+  id               String       @id @default(uuid(7)) @db.Uuid
+  teacherId        String       @map("teacher_id") @db.Uuid
+  amountKurus      Int          @map("amount_kurus")
+  status           PayoutStatus @default(scheduled)
+  provider         String?      @db.VarChar(40)
+  providerPayoutId String?      @map("provider_payout_id") @db.VarChar(120)
+  idempotencyKey   String       @unique @map("idempotency_key") @db.VarChar(80)
+  periodStart      DateTime     @map("period_start") @db.Timestamptz(3)
+  periodEnd        DateTime     @map("period_end") @db.Timestamptz(3)
+  paidAt           DateTime?    @map("paid_at") @db.Timestamptz(3)
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  teacher  TeacherProfile   @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+  earnings TeacherEarning[]
+
+  @@index([teacherId, createdAt])
+  @@map("payouts")
+}
+
+model CommissionRule {
+  id        String             @id @default(uuid(7)) @db.Uuid
+  type      CommissionRuleType
+  /// null = platform geneli; dolu ise öğretmene özel kural.
+  teacherId String?            @map("teacher_id") @db.Uuid
+  minLesson Int                @map("min_lesson")
+  maxLesson Int?               @map("max_lesson")
+  rateBps   Int                @map("rate_bps")
+  validFrom DateTime           @default(now()) @map("valid_from") @db.Timestamptz(3)
+  validTo   DateTime?          @map("valid_to") @db.Timestamptz(3)
+  createdById String?          @map("created_by_id") @db.Uuid
+  createdAt DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  teacher     TeacherProfile? @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  commissions Commission[]
+
+  @@index([type, validFrom])
+  @@map("commission_rules")
+}
+
+/// Ödeme anında uygulanan komisyonun değişmez kaydı.
+model Commission {
+  id                   String             @id @default(uuid(7)) @db.Uuid
+  paymentTransactionId String             @unique @map("payment_transaction_id") @db.Uuid
+  ruleId               String?            @map("rule_id") @db.Uuid
+  ruleType             CommissionRuleType @map("rule_type")
+  lessonNumber         Int                @map("lesson_number")
+  rateBps              Int                @map("rate_bps")
+  grossKurus           Int                @map("gross_kurus")
+  commissionKurus      Int                @map("commission_kurus")
+  createdAt            DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  payment PaymentTransaction @relation(fields: [paymentTransactionId], references: [id], onDelete: Restrict)
+  rule    CommissionRule?    @relation(fields: [ruleId], references: [id], onDelete: SetNull)
+
+  @@map("commissions")
+}
+
+/// Öğretmen kazanç defteri (ledger). Satırlar güncellenmez; düzeltme yeni satırla yapılır.
+model TeacherEarning {
+  id                   String             @id @default(uuid(7)) @db.Uuid
+  teacherId            String             @map("teacher_id") @db.Uuid
+  bookingId            String?            @map("booking_id") @db.Uuid
+  paymentTransactionId String?            @map("payment_transaction_id") @db.Uuid
+  payoutId             String?            @map("payout_id") @db.Uuid
+  type                 EarningEntryType
+  /// İşaretli tutar (kazanç +, ters kayıt / ödeme -).
+  amountKurus          Int                @map("amount_kurus")
+  status               EarningEntryStatus @default(pending)
+  availableAt          DateTime?          @map("available_at") @db.Timestamptz(3)
+  description          String?            @db.VarChar(300)
+  createdAt            DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  teacher TeacherProfile      @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+  booking Booking?            @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  payment PaymentTransaction? @relation(fields: [paymentTransactionId], references: [id], onDelete: Restrict)
+  payout  Payout?             @relation(fields: [payoutId], references: [id], onDelete: Restrict)
+
+  @@index([teacherId, createdAt])
+  @@index([status])
+  @@map("teacher_earnings")
+}
+
+model Invoice {
+  id                   String   @id @default(uuid(7)) @db.Uuid
+  paymentTransactionId String   @map("payment_transaction_id") @db.Uuid
+  type                 String   @db.VarChar(30)
+  number               String?  @unique @db.VarChar(60)
+  provider             String?  @db.VarChar(40)
+  storageKey           String?  @map("storage_key") @db.VarChar(200)
+  issuedAt             DateTime? @map("issued_at") @db.Timestamptz(3)
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  payment PaymentTransaction @relation(fields: [paymentTransactionId], references: [id], onDelete: Restrict)
+
+  @@index([paymentTransactionId])
+  @@map("invoices")
+}
+
+/// Öğretmen–öğrenci ilişkisi: komisyon kademesi bu ilişkideki ücretli ders sayısına göre belirlenir.
+model TeacherStudentRelation {
+  id              String         @id @default(uuid(7)) @db.Uuid
+  teacherId       String         @map("teacher_id") @db.Uuid
+  studentId       String         @map("student_id") @db.Uuid
+  source          RelationSource @default(platform)
+  paidLessonCount Int            @default(0) @map("paid_lesson_count")
+  firstLessonAt   DateTime?      @map("first_lesson_at") @db.Timestamptz(3)
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  teacher TeacherProfile @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([teacherId, studentId])
+  @@index([studentId])
+  @@map("teacher_student_relations")
+}
+
+// ──────────────────────────────── ZOOM ────────────────────────────────
+
+model ZoomMeeting {
+  id            String            @id @default(uuid(7)) @db.Uuid
+  bookingId     String            @unique @map("booking_id") @db.Uuid
+  zoomMeetingId String?           @unique @map("zoom_meeting_id") @db.VarChar(40)
+  /// Katılım bağlantısı ve parola şifreli tutulur; yalnızca yetkili taraflara gösterilir.
+  joinUrlEnc    String?           @map("join_url_enc")
+  passcodeEnc   String?           @map("passcode_enc")
+  startsAt      DateTime          @map("starts_at") @db.Timestamptz(3)
+  durationMin   Int               @map("duration_min")
+  status        ZoomMeetingStatus @default(pending_creation)
+  attempts      Int               @default(0)
+  lastError     String?           @map("last_error") @db.VarChar(1000)
+  lastSyncedAt  DateTime?         @map("last_synced_at") @db.Timestamptz(3)
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+
+  @@index([status])
+  @@map("zoom_meetings")
+}
+
+model ZoomWebhookEvent {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  eventKey    String    @unique @map("event_key") @db.VarChar(200)
+  type        String    @db.VarChar(80)
+  payload     Json
+  processedAt DateTime? @map("processed_at") @db.Timestamptz(3)
+  attempts    Int       @default(0)
+  lastError   String?   @map("last_error") @db.VarChar(1000)
+  receivedAt  DateTime  @default(now()) @map("received_at") @db.Timestamptz(3)
+
+  @@map("zoom_webhook_events")
+}
+
+// ────────────────────────────── WHATSAPP ──────────────────────────────
+
+model WhatsAppContact {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  userId    String   @unique @map("user_id") @db.Uuid
+  phoneE164 String   @map("phone_e164") @db.VarChar(16)
+  waId      String?  @map("wa_id") @db.VarChar(40)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user     User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  consents WhatsAppConsent[]
+  messages WhatsAppMessage[]
+
+  @@map("whatsapp_contacts")
+}
+
+/// Opt-in / opt-out kayıtları (eklemeli).
+model WhatsAppConsent {
+  id        String                   @id @default(uuid(7)) @db.Uuid
+  contactId String                   @map("contact_id") @db.Uuid
+  category  WhatsAppTemplateCategory
+  granted   Boolean
+  source    String                   @db.VarChar(40)
+  createdAt DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  contact WhatsAppContact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@index([contactId, category, createdAt(sort: Desc)])
+  @@map("whatsapp_consents")
+}
+
+model WhatsAppTemplate {
+  id           String                   @id @default(uuid(7)) @db.Uuid
+  key          String                   @unique @db.VarChar(80)
+  metaName     String                   @map("meta_name") @db.VarChar(120)
+  language     String                   @default("tr") @db.VarChar(10)
+  category     WhatsAppTemplateCategory
+  bodyPreview  String                   @map("body_preview") @db.VarChar(1024)
+  variables    Json                     @default("[]")
+  isActive     Boolean                  @default(true) @map("is_active")
+  updatedAt    DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  messages WhatsAppMessage[]
+
+  @@map("whatsapp_templates")
+}
+
+model WhatsAppMessage {
+  id                String        @id @default(uuid(7)) @db.Uuid
+  contactId         String        @map("contact_id") @db.Uuid
+  templateId        String        @map("template_id") @db.Uuid
+  dedupeKey         String        @unique @map("dedupe_key") @db.VarChar(160)
+  providerMessageId String?       @unique @map("provider_message_id") @db.VarChar(120)
+  status            MessageStatus @default(queued)
+  attempts          Int           @default(0)
+  lastError         String?       @map("last_error") @db.VarChar(1000)
+  sentAt            DateTime?     @map("sent_at") @db.Timestamptz(3)
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  contact  WhatsAppContact  @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  template WhatsAppTemplate @relation(fields: [templateId], references: [id], onDelete: Restrict)
+
+  @@index([status, createdAt])
+  @@map("whatsapp_messages")
+}
+
+model WhatsAppWebhookEvent {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  eventKey    String    @unique @map("event_key") @db.VarChar(200)
+  type        String    @db.VarChar(80)
+  payload     Json
+  processedAt DateTime? @map("processed_at") @db.Timestamptz(3)
+  receivedAt  DateTime  @default(now()) @map("received_at") @db.Timestamptz(3)
+
+  @@map("whatsapp_webhook_events")
+}
+
+/// Transactional outbox / iş kuyruğu. İş kaydı, iş verisiyle aynı DB transaction'ında yazılır;
+/// worker'lar `FOR UPDATE SKIP LOCKED` ile alır. Dedupe anahtarı tekrar gönderimi engeller.
+model NotificationJob {
+  id              String              @id @default(uuid(7)) @db.Uuid
+  type            String              @db.VarChar(80)
+  channel         NotificationChannel
+  recipientUserId String?             @map("recipient_user_id") @db.Uuid
+  payload         Json
+  dedupeKey       String              @unique @map("dedupe_key") @db.VarChar(200)
+  status          JobStatus           @default(pending)
+  attempts        Int                 @default(0)
+  maxAttempts     Int                 @default(8) @map("max_attempts")
+  runAt           DateTime            @default(now()) @map("run_at") @db.Timestamptz(3)
+  lockedAt        DateTime?           @map("locked_at") @db.Timestamptz(3)
+  lastError       String?             @map("last_error") @db.VarChar(1000)
+  createdAt       DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  recipient User? @relation(fields: [recipientUserId], references: [id], onDelete: SetNull)
+
+  @@index([status, runAt])
+  @@map("notification_jobs")
+}
+
+// ─────────────────────────── ÖĞRENCİ GELİŞİMİ ───────────────────────────
+
+model ProgressReport {
+  id          String        @id @default(uuid(7)) @db.Uuid
+  studentId   String        @map("student_id") @db.Uuid
+  teacherId   String        @map("teacher_id") @db.Uuid
+  periodStart DateTime      @map("period_start") @db.Date
+  periodEnd   DateTime      @map("period_end") @db.Date
+  summary     String        @db.VarChar(4000)
+  status      PublishStatus @default(draft)
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  student StudentProfile   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  teacher TeacherProfile   @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+  metrics ProgressMetric[]
+
+  @@index([studentId, periodEnd])
+  @@map("progress_reports")
+}
+
+model ProgressMetric {
+  id               String @id @default(uuid(7)) @db.Uuid
+  progressReportId String @map("progress_report_id") @db.Uuid
+  key              String @db.VarChar(60)
+  label            String @db.VarChar(120)
+  /// 0–100 arası puan.
+  value            Int    @db.SmallInt
+
+  report ProgressReport @relation(fields: [progressReportId], references: [id], onDelete: Cascade)
+
+  @@unique([progressReportId, key])
+  @@map("progress_metrics")
+}
+
+/// Deneme sınavı / değerlendirme.
+model StudentAssessment {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  studentId  String   @map("student_id") @db.Uuid
+  title      String   @db.VarChar(160)
+  examGoal   ExamGoal @map("exam_goal")
+  takenAt    DateTime @map("taken_at") @db.Date
+  enteredBy  String   @map("entered_by") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  student StudentProfile     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  results AssessmentResult[]
+
+  @@index([studentId, takenAt])
+  @@map("student_assessments")
+}
+
+model AssessmentResult {
+  id           String @id @default(uuid(7)) @db.Uuid
+  assessmentId String @map("assessment_id") @db.Uuid
+  section      String @db.VarChar(80)
+  correct      Int    @db.SmallInt
+  wrong        Int    @db.SmallInt
+  blank        Int    @db.SmallInt
+  /// Net x100 (ör. 17,75 → 1775).
+  netX100      Int    @map("net_x100")
+
+  assessment StudentAssessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+
+  @@unique([assessmentId, section])
+  @@map("assessment_results")
+}
+
+model LearningProgress {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  studentId  String   @map("student_id") @db.Uuid
+  subjectId  String   @map("subject_id") @db.Uuid
+  topic      String   @db.VarChar(160)
+  /// 0–100 hakimiyet seviyesi (öğretmen girişi).
+  mastery    Int      @db.SmallInt
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  subject Subject        @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+
+  @@unique([studentId, subjectId, topic])
+  @@map("learning_progress")
+}
+
+// ─────────────────────────────── PLATFORM ───────────────────────────────
+
+/// Yalnızca tamamlanmış bir ders için, o dersi alan taraf değerlendirme yazabilir.
+model Review {
+  id           String       @id @default(uuid(7)) @db.Uuid
+  bookingId    String       @unique @map("booking_id") @db.Uuid
+  teacherId    String       @map("teacher_id") @db.Uuid
+  studentId    String       @map("student_id") @db.Uuid
+  authorUserId String       @map("author_user_id") @db.Uuid
+  rating       Int          @db.SmallInt
+  comment      String?      @db.VarChar(1500)
+  status       ReviewStatus @default(pending)
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  booking Booking        @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  teacher TeacherProfile @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  author  User           @relation(fields: [authorUserId], references: [id], onDelete: Restrict)
+
+  @@index([teacherId, status, createdAt(sort: Desc)])
+  @@map("reviews")
+}
+
+model Favorite {
+  userId    String   @map("user_id") @db.Uuid
+  teacherId String   @map("teacher_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user    User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  teacher TeacherProfile @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@id([userId, teacherId])
+  @@map("favorites")
+}
+
+model SupportTicket {
+  id           String         @id @default(uuid(7)) @db.Uuid
+  requesterId  String         @map("requester_id") @db.Uuid
+  assigneeId   String?        @map("assignee_id") @db.Uuid
+  subject      String         @db.VarChar(160)
+  category     String         @db.VarChar(40)
+  status       TicketStatus   @default(open)
+  priority     TicketPriority @default(normal)
+  bookingId    String?        @map("booking_id") @db.Uuid
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  requester User             @relation("TicketRequester", fields: [requesterId], references: [id], onDelete: Restrict)
+  assignee  User?            @relation("TicketAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  messages  SupportMessage[]
+
+  @@index([requesterId, createdAt])
+  @@index([status, priority])
+  @@map("support_tickets")
+}
+
+model SupportMessage {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  ticketId   String   @map("ticket_id") @db.Uuid
+  authorId   String   @map("author_id") @db.Uuid
+  body       String   @db.VarChar(5000)
+  isInternal Boolean  @default(false) @map("is_internal")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  author User          @relation(fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@index([ticketId, createdAt])
+  @@map("support_messages")
+}
+
+model Notification {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  type      String    @db.VarChar(60)
+  title     String    @db.VarChar(160)
+  body      String    @db.VarChar(1000)
+  link      String?   @db.VarChar(300)
+  readAt    DateTime? @map("read_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt(sort: Desc)])
+  @@map("notifications")
+}
+
+/// Merkezi onboarding / panel öğreticisi ilerlemesi.
+model OnboardingProgress {
+  id             String            @id @default(uuid(7)) @db.Uuid
+  userId         String            @map("user_id") @db.Uuid
+  tourKey        OnboardingTourKey @map("tour_key")
+  stepIndex      Int               @default(0) @map("step_index")
+  status         OnboardingStatus  @default(not_started)
+  completedSteps Int[]             @default([]) @map("completed_steps")
+  updatedAt      DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, tourKey])
+  @@map("onboarding_progress")
+}
+
+/// Denetim kaydı. Veritabanı tetikleyicisiyle UPDATE/DELETE engellenmiştir.
+model AuditLog {
+  id          BigInt   @id @default(autoincrement())
+  actorUserId String?  @map("actor_user_id") @db.Uuid
+  actorRoles  Role[]   @map("actor_roles")
+  action      String   @db.VarChar(80)
+  entityType  String?  @map("entity_type") @db.VarChar(60)
+  entityId    String?  @map("entity_id") @db.VarChar(80)
+  ipMasked    String?  @map("ip_masked") @db.VarChar(64)
+  userAgent   String?  @map("user_agent") @db.VarChar(400)
+  requestId   String?  @map("request_id") @db.VarChar(64)
+  /// Kişisel veriler maskelenmiş ek bilgi.
+  metadata    Json     @default("{}")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  actor User? @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([actorUserId, createdAt(sort: Desc)])
+  @@index([entityType, entityId])
+  @@index([action, createdAt(sort: Desc)])
+  @@map("audit_logs")
+}
+
+model SystemSetting {
+  key         String   @id @db.VarChar(80)
+  value       Json
+  description String?  @db.VarChar(300)
+  updatedById String?  @map("updated_by_id") @db.Uuid
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("system_settings")
+}
+
+model FeatureFlag {
+  key         String   @id @db.VarChar(80)
+  enabled     Boolean  @default(false)
+  description String?  @db.VarChar(300)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("feature_flags")
+}
+
+model SeoPage {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  path        String   @unique @db.VarChar(200)
+  title       String   @db.VarChar(70)
+  description String   @db.VarChar(170)
+  h1          String?  @db.VarChar(120)
+  isIndexed   Boolean  @default(true) @map("is_indexed")
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("seo_pages")
+}

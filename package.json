@@ -1,0 +1,19 @@
+{
+  "name": "odak-ozel-ders",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Odak — Türkiye için yeni nesil özel ders pazaryeri (modüler monolit)",
+  "packageManager": "pnpm@10.28.0",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "pnpm -r --filter @odak/shared build && pnpm -r --filter @odak/api build && pnpm -r --filter @odak/web build",
+    "build:shared": "pnpm --filter @odak/shared build",
+    "dev:api": "pnpm --filter @odak/api dev",
+    "dev:web": "pnpm --filter @odak/web dev",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "pnpm -r lint",
+    "test": "pnpm -r test",
+    "db:migrate": "pnpm --filter @odak/api db:migrate",
+    "db:seed": "pnpm --filter @odak/api db:seed"
+  }
+}
