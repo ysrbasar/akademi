@@ -7,6 +7,12 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * Tanıtım sürümü: NEXT_PUBLIC_DEMO_MODE=1 ile derlenir; istekler sunucu yerine tarayıcı içi sahte API'ye
+ * (lib/demo/server.ts) gider. Normal derlemede bu dal ve demo kodu pakete hiç girmez.
+ */
+export const DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === '1';
+
 const CSRF_COOKIE_NAMES = ['__Host-odak_csrf', 'odak_csrf'];
 
 function readCookie(name: string): string | undefined {
@@ -19,6 +25,7 @@ function readCookie(name: string): string | undefined {
 
 let csrfPromise: Promise<string> | null = null;
 async function csrfToken(): Promise<string> {
+  if (DEMO_MODE) return 'demo';
   for (const n of CSRF_COOKIE_NAMES) {
     const v = readCookie(n);
     if (v) return decodeURIComponent(v);
@@ -34,6 +41,7 @@ async function csrfToken(): Promise<string> {
 
 let refreshPromise: Promise<boolean> | null = null;
 async function tryRefresh(): Promise<boolean> {
+  if (DEMO_MODE) return false;
   refreshPromise ??= (async () => {
     const res = await fetch('/api/auth/refresh', { method: 'POST', credentials: 'same-origin', headers: { 'x-csrf-token': await csrfToken() } });
     return res.ok;
@@ -51,7 +59,9 @@ async function request<T>(method: Method, path: string, body?: unknown, retry = 
   if (method !== 'GET') headers['x-csrf-token'] = await csrfToken();
   let res: Response;
   try {
-    res = await fetch(`/api${path}`, { method, headers, credentials: 'same-origin', body: body === undefined ? undefined : JSON.stringify(body) });
+    res = DEMO_MODE
+      ? await (await import('./demo/server')).demoFetch(method, path, body)
+      : await fetch(`/api${path}`, { method, headers, credentials: 'same-origin', body: body === undefined ? undefined : JSON.stringify(body) });
   } catch {
     throw new ApiError(0, 'NETWORK', 'Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.');
   }
@@ -84,6 +94,7 @@ export const api = {
 
 /** Sunucu bileşenlerinden (SSR) herkese açık API verisi almak için. */
 export async function serverGet<T>(path: string, revalidate = 60): Promise<T | null> {
+  if (DEMO_MODE) return ((await import('./demo/server')).demoServerGet(path) as T | null) ?? null;
   const base = process.env.API_INTERNAL_URL ?? 'http://localhost:4000';
   try {
     const res = await fetch(`${base}/api${path}`, { next: { revalidate }, headers: { accept: 'application/json' } });

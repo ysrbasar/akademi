@@ -12,7 +12,8 @@ import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { applyApiError } from '@/hooks/use-form-errors';
 import { useSetSession } from '@/hooks/use-session';
-import { api, ApiError } from '@/lib/api';
+import { api, ApiError, DEMO_MODE } from '@/lib/api';
+import { DEMO_ACCOUNTS, DEMO_PASSWORD } from '@/lib/demo/accounts';
 import { safeNext } from '@/lib/safe-redirect';
 import type { SessionUser } from '@/lib/types';
 
@@ -31,7 +32,7 @@ export function LoginForm() {
   const [showPw, setShowPw] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const mfaRef = useRef<HTMLInputElement | null>(null);
-  const { register, handleSubmit, formState, setError } = useForm<Values>({ resolver: zodResolver(schema) });
+  const { register, handleSubmit, formState, setError, setValue } = useForm<Values>({ resolver: zodResolver(schema) });
 
   async function onSubmit(values: Values) {
     setFormError(null);
@@ -91,7 +92,32 @@ export function LoginForm() {
           {mfaStep ? <><KeyRound /> Doğrula ve giriş yap</> : 'Giriş yap'}
         </Button>
         {mfaStep && <Button type="button" variant="ghost" className="w-full" onClick={() => setMfaStep(false)}>Geri dön</Button>}
+        {mfaStep && DEMO_MODE && <Alert tone="info">Demo: gerçek doğrulama uygulaması yok, herhangi bir 6 haneli kod (ör. 123456) kabul edilir.</Alert>}
       </form>
+      {DEMO_MODE && !mfaStep && (
+        <section aria-labelledby="demo-hesaplar" className="mt-8 rounded-xl border border-amber-300 bg-amber-50 p-4">
+          <h2 id="demo-hesaplar" className="font-bold text-amber-950">Demo hesapları</h2>
+          <p className="mt-1 text-sm text-amber-900">Bir hesap seçin, bilgiler doldurulsun ve giriş yapılsın. Tüm demo hesaplarının parolası: <code className="font-mono font-semibold">{DEMO_PASSWORD}</code></p>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            {DEMO_ACCOUNTS.map((a) => (
+              <button
+                key={a.identifier}
+                type="button"
+                disabled={formState.isSubmitting}
+                onClick={() => {
+                  setValue('identifier', a.identifier);
+                  setValue('password', DEMO_PASSWORD);
+                  void handleSubmit(onSubmit)();
+                }}
+                className="rounded-lg border border-amber-300 bg-white px-3 py-2 text-left hover:border-amber-500 hover:bg-amber-100 disabled:opacity-60"
+              >
+                <span className="block font-semibold">{a.label}</span>
+                <span className="block text-xs text-muted">{a.description}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
       <p className="mt-8 text-center text-sm text-muted">
         Hesabınız yok mu? <Link href="/kayit" className="font-semibold text-brand-700 hover:underline">Ücretsiz kayıt olun</Link>
       </p>

@@ -1,0 +1,14 @@
+# Netlify: yalnızca web arayüzünün DEMO sürümü yayınlanır (sunucu/veritabanı yok; bkz. apps/web/src/lib/demo).
+# Gerçek sürüm için API ve PostgreSQL gerekir; docs/DEPLOYMENT.md.
+[build]
+  base = "apps/web"
+  command = "pnpm --filter @odak/shared build && pnpm build"
+  publish = ".next"
+
+[build.environment]
+  NEXT_PUBLIC_DEMO_MODE = "1"
+  NODE_VERSION = "22"
+  NEXT_TELEMETRY_DISABLED = "1"
+
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
