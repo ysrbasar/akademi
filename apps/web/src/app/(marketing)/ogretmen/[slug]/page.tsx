@@ -168,7 +168,7 @@ export default async function TeacherProfilePage({ params }: Props) {
                 <li className="flex items-center gap-2"><Clock className="size-4 text-ink-400" aria-hidden />Ders süreleri: {t.lessonDurations.join(', ')} dk</li>
                 <li className="flex items-center gap-2"><MonitorPlay className="size-4 text-ink-400" aria-hidden />Online dersler Zoom üzerinden</li>
               </ul>
-              <BookingCta teacherName={t.displayName} />
+              <BookingCta teacherName={t.displayName} slug={t.slug} freeTrial={t.freeTrial} />
               <p className="mt-4 text-xs leading-relaxed text-muted">Ödeme bilgileriniz Odak sunucularında saklanmaz. İptal ve iade koşulları rezervasyondan önce gösterilir.</p>
             </CardContent>
           </Card>

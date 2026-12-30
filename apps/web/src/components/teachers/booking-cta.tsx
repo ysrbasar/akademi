@@ -5,14 +5,30 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { useSession } from '@/hooks/use-session';
+import { DEMO_MODE } from '@/lib/api';
 
 /**
  * Rezervasyon çağrısı. Takvim ve rezervasyon modülü Faz 4'te açılacak; o zamana kadar buton
  * kullanıcıyı sahte bir akışa sokmak yerine durumu açıkça anlatır ve bir sonraki adımı önerir.
  */
-export function BookingCta({ teacherName }: { teacherName: string }) {
+export function BookingCta({ teacherName, slug, freeTrial }: { teacherName: string; slug: string; freeTrial: boolean }) {
   const [open, setOpen] = useState(false);
   const { user } = useSession();
+  if (DEMO_MODE) {
+    // Demo: örnek verilerle çalışan rezervasyon akışı (ödeme alınmaz).
+    return (
+      <div className="mt-6 space-y-2">
+        <Button asChild size="lg" className="w-full">
+          <Link href={`/ders-al/${slug}`}><CalendarPlus /> Ders al</Link>
+        </Button>
+        {freeTrial && (
+          <Button asChild size="lg" variant="outline" className="w-full">
+            <Link href={`/ders-al/${slug}?tanisma=1`}>Ücretsiz tanışma dersi planla</Link>
+          </Button>
+        )}
+      </div>
+    );
+  }
   return (
     <>
       <Button size="lg" className="mt-6 w-full" onClick={() => setOpen(true)}>

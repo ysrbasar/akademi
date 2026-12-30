@@ -6,6 +6,7 @@ import {
   ClipboardCheck,
   CreditCard,
   FileSearch,
+  FileUp,
   GraduationCap,
   HelpCircle,
   Home,
@@ -35,6 +36,7 @@ import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
 import { Dropdown, DropdownContent, DropdownItem, DropdownLabel, DropdownSeparator, DropdownTrigger } from '@/components/ui/dropdown';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useLogout, useSession } from '@/hooks/use-session';
+import { DEMO_MODE } from '@/lib/api';
 import type { SessionUser } from '@/lib/types';
 import { cn, initials } from '@/lib/utils';
 import { LogoMark } from './logo';
@@ -47,6 +49,8 @@ interface NavItem {
   phase?: number;
   tour?: string;
   exact?: boolean;
+  /** Demo sürümünde bu bölüm örnek verilerle açılır. */
+  demoHref?: string;
 }
 
 function navFor(user: SessionUser): { main: NavItem[]; mobile: NavItem[] } {
@@ -57,35 +61,36 @@ function navFor(user: SessionUser): { main: NavItem[]; mobile: NavItem[] } {
       { href: '/yonetim', label: 'Genel bakış', icon: Home, exact: true },
       { href: '/yonetim/kullanicilar', label: 'Kullanıcılar', icon: Users },
       ...(r.includes('admin') || r.includes('super_admin') ? [{ href: '/yonetim/denetim', label: 'Denetim kayıtları', icon: FileSearch }] : []),
-      { href: '#', label: 'Öğretmen onayları', icon: ClipboardCheck, phase: 2 },
-      { href: '#', label: 'Rezervasyonlar', icon: CalendarDays, phase: 4 },
-      { href: '#', label: 'Finans', icon: Wallet, phase: 6 },
+      { href: '#', demoHref: '/yonetim/onaylar', label: 'Öğretmen onayları', icon: ClipboardCheck, phase: 2 },
+      { href: '#', demoHref: '/yonetim/rezervasyonlar', label: 'Rezervasyonlar', icon: CalendarDays, phase: 4 },
+      { href: '#', demoHref: '/yonetim/finans', label: 'Finans', icon: Wallet, phase: 6 },
     ];
   } else if (r.includes('teacher')) {
     main = [
       { href: '/panel/ogretmen', label: 'Ana sayfa', icon: Home, exact: true },
       { href: '/panel/ogretmen/profil', label: 'Profilim', icon: UserRound },
-      { href: '#', label: 'Takvim', icon: CalendarDays, phase: 4 },
-      { href: '#', label: 'Rezervasyonlar', icon: ClipboardCheck, phase: 4 },
-      { href: '#', label: 'Öğrencilerim', icon: Users, phase: 4 },
-      { href: '#', label: 'Ders özetleri', icon: NotebookPen, phase: 7 },
-      { href: '#', label: 'Kazançlarım', icon: Wallet, phase: 6 },
+      { href: '#', demoHref: '/panel/ogretmen/takvim', label: 'Takvim', icon: CalendarDays, phase: 4 },
+      { href: '#', demoHref: '/panel/ogretmen/rezervasyonlar', label: 'Rezervasyonlar', icon: ClipboardCheck, phase: 4 },
+      { href: '#', demoHref: '/panel/ogretmen/ogrenciler', label: 'Öğrencilerim', icon: Users, phase: 4 },
+      { href: '#', demoHref: '/panel/ogretmen/ozetler', label: 'Ders özetleri', icon: NotebookPen, phase: 7 },
+      { href: '#', demoHref: '/panel/ogretmen/kazanclar', label: 'Kazançlarım', icon: Wallet, phase: 6 },
+      { href: '#', demoHref: '/panel/ogretmen/belgeler', label: 'Belgelerim', icon: FileUp, phase: 2 },
     ];
   } else if (r.includes('parent')) {
     main = [
       { href: '/panel/veli', label: 'Ana sayfa', icon: Home, exact: true },
       { href: '/panel/veli/ogrenciler', label: 'Öğrencilerim', icon: GraduationCap },
       { href: '/ogretmenler', label: 'Öğretmen bul', icon: Search },
-      { href: '#', label: 'Derslerim', icon: CalendarDays, phase: 4 },
-      { href: '#', label: 'Gelişim karnesi', icon: LineChart, phase: 7 },
-      { href: '#', label: 'Ödemeler', icon: CreditCard, phase: 6 },
+      { href: '#', demoHref: '/panel/veli/dersler', label: 'Derslerim', icon: CalendarDays, phase: 4 },
+      { href: '#', demoHref: '/panel/veli/gelisim', label: 'Gelişim karnesi', icon: LineChart, phase: 7 },
+      { href: '#', demoHref: '/panel/veli/odemeler', label: 'Ödemeler', icon: CreditCard, phase: 6 },
     ];
   } else if (r.includes('student')) {
     main = [
       { href: '/panel/ogrenci', label: 'Ana sayfa', icon: Home, exact: true },
-      { href: '#', label: 'Ders programım', icon: CalendarDays, phase: 4 },
-      { href: '#', label: 'Ödevlerim', icon: BookOpen, phase: 7 },
-      { href: '#', label: 'Gelişimim', icon: LineChart, phase: 7 },
+      { href: '#', demoHref: '/panel/ogrenci/program', label: 'Ders programım', icon: CalendarDays, phase: 4 },
+      { href: '#', demoHref: '/panel/ogrenci/odevler', label: 'Ödevlerim', icon: BookOpen, phase: 7 },
+      { href: '#', demoHref: '/panel/ogrenci/gelisim', label: 'Gelişimim', icon: LineChart, phase: 7 },
     ];
   }
   const account: NavItem[] = [
@@ -93,7 +98,8 @@ function navFor(user: SessionUser): { main: NavItem[]; mobile: NavItem[] } {
     { href: '/hesap/guvenlik', label: 'Güvenlik', icon: ShieldCheck },
     ...(r.includes('student') ? [] : [{ href: '/hesap/bildirimler', label: 'Bildirimler', icon: Bell, tour: 'notifications' }]),
   ];
-  const all = [...main, ...account];
+  let all = [...main, ...account];
+  if (DEMO_MODE) all = all.map((n) => (n.demoHref ? { ...n, href: n.demoHref, phase: undefined } : n));
   const mobile = all.filter((n) => !n.phase).slice(0, 4);
   return { main: all, mobile };
 }
@@ -214,7 +220,7 @@ function ShellInner({ user, children }: { user: SessionUser; children: React.Rea
         <nav aria-label="Panel menüsü" className="flex-1 overflow-y-auto px-3 py-4">
           <NavList items={main} pathname={pathname} />
         </nav>
-        <p className="border-t border-ink-100 px-5 py-4 text-xs text-muted">Faz rozetli bölümler geliştirme planına göre açılacak.</p>
+        <p className="border-t border-ink-100 px-5 py-4 text-xs text-muted">{DEMO_MODE ? 'Demo: tüm bölümler örnek verilerle açık.' : 'Faz rozetli bölümler geliştirme planına göre açılacak.'}</p>
       </aside>
 
       <div className="flex min-w-0 flex-col">

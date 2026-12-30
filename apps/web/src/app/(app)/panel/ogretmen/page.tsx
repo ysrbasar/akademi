@@ -1,6 +1,7 @@
 'use client';
 import { CalendarDays, CheckCircle2, Circle, ClipboardCheck, Eye, FileUp, Pencil, Star, Wallet } from 'lucide-react';
 import Link from 'next/link';
+import { NextLessonCard } from '@/components/demo/next-lesson';
 import { PendingWidget } from '@/components/panel/pending-widget';
 import { useOwnTeacherProfile, VERIFICATION_LABELS, VERIFICATION_STATUS } from '@/components/panel/teacher-types';
 import { VerifyEmailBanner } from '@/components/panel/verify-email-banner';
@@ -128,12 +129,12 @@ export default function TeacherDashboard() {
       )}
 
       <div className="grid gap-4 md:grid-cols-2">
-        <PendingWidget tour="documents" icon={FileUp} phase={2} title="Belgelerim" description="Kimlik ve diploma belgeleri şifreli, herkese kapalı alana yüklenecek; yalnızca yetkili ekip görür." />
-        <PendingWidget tour="calendar" icon={CalendarDays} phase={4} title="Takvim ve müsaitlik" description="Haftalık müsaitlik, izin günleri ve çakışma kontrolü." />
-        <PendingWidget tour="requests" icon={ClipboardCheck} phase={4} title="Rezervasyon talepleri" description="Tanışma dersi ve ders talepleri, onay ve iptal işlemleri." />
-        <PendingWidget tour="earnings" icon={Wallet} phase={6} title="Kazançlarım" description="Brüt ücret, komisyon, ödeme kuruluşu kesintisi ve net kazanç ayrı kalemlerle." />
+        <PendingWidget tour="documents" demoHref="/panel/ogretmen/belgeler" icon={FileUp} phase={2} title="Belgelerim" description="Kimlik ve diploma belgeleri şifreli, herkese kapalı alana yüklenecek; yalnızca yetkili ekip görür." />
+        <PendingWidget tour="calendar" demoHref="/panel/ogretmen/takvim" icon={CalendarDays} phase={4} title="Takvim ve müsaitlik" description="Haftalık müsaitlik, izin günleri ve çakışma kontrolü." />
+        <PendingWidget tour="requests" demoHref="/panel/ogretmen/rezervasyonlar" icon={ClipboardCheck} phase={4} title="Rezervasyon talepleri" description="Tanışma dersi ve ders talepleri, onay ve iptal işlemleri." />
+        <PendingWidget tour="earnings" demoHref="/panel/ogretmen/kazanclar" icon={Wallet} phase={6} title="Kazançlarım" description="Brüt ücret, komisyon, ödeme kuruluşu kesintisi ve net kazanç ayrı kalemlerle." />
         <div data-tour="lessons" className="md:col-span-2">
-          <PendingWidget icon={CalendarDays} phase={4} title="Derslerim ve ders sonrası özetler" description="Zoom bağlantıları, ders sonrası özet ve ödev girişi (özetler 7. fazda yapay zekâ destekli, öğretmen onaylı)." />
+          <PendingWidget demo={<NextLessonCard perspective="teacher" />} icon={CalendarDays} phase={4} title="Derslerim ve ders sonrası özetler" description="Zoom bağlantıları, ders sonrası özet ve ödev girişi (özetler 7. fazda yapay zekâ destekli, öğretmen onaylı)." />
         </div>
       </div>
     </div>

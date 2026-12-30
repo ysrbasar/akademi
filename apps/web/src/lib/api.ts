@@ -9,7 +9,8 @@ export class ApiError extends Error {
 
 /**
  * Tanıtım sürümü: NEXT_PUBLIC_DEMO_MODE=1 ile derlenir; istekler sunucu yerine tarayıcı içi sahte API'ye
- * (lib/demo/server.ts) gider. Normal derlemede bu dal ve demo kodu pakete hiç girmez.
+ * (lib/demo/server.ts) gider. Normal derlemede bu dal hiç çalışmaz; demo kodu yalnızca
+ * hiç yüklenmeyen ayrı bir parça olarak pakette kalır (Faz 8: derleme sırasında tamamen çıkarılacak).
  */
 export const DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === '1';
 

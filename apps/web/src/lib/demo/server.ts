@@ -33,6 +33,7 @@ import { z } from 'zod';
 import seedJson from './seed.json';
 
 import { DEMO_PASSWORD } from './accounts';
+import { lessonStats, registerLessonRoutes, type LessonState } from './lessons';
 
 const STORAGE_KEY = 'odak-demo-v1';
 
@@ -84,6 +85,7 @@ interface State {
   audit: AuditRow[];
   auditSeq: number;
   pendingMfaSecret: Record<string, string>;
+  lessons?: LessonState;
 }
 
 // ───────────────────────── yardımcılar ─────────────────────────
@@ -809,8 +811,8 @@ on('GET', '/admin/stats', (c) => {
       students: u.filter((x) => x.roles.includes('student')).length,
       publishedTeachers: Object.values(c.s.teacherProfiles).filter((p) => p.isPublished).length,
     },
-    verification: { pending: 0 },
-    bookings: { day: 0, week: 0, month: 23, completed: 23, cancellationRate: 0 },
+    verification: { pending: lessonStats(c.s as never).pendingApprovals },
+    bookings: lessonStats(c.s as never).bookings,
     integrations: { zoom: 'not_configured', whatsapp: 'not_configured', payment: 'not_configured' },
   };
 });
@@ -869,6 +871,15 @@ on('GET', '/admin/audit-logs', (c) => {
     items: rows.slice(offset, offset + limit).map((r) => ({ ...r, actorName: r.actorUserId ? (names.get(r.actorUserId) ?? 'Silinmiş kullanıcı') : 'Sistem' })),
     nextCursor: offset + limit < rows.length ? String(offset + limit) : null,
   };
+});
+
+registerLessonRoutes({
+  on: on as never,
+  E,
+  parse,
+  requireUser: requireUser as never,
+  requireRole: requireRole as never,
+  audit: audit as never,
 });
 
 // ───────────────────────── giriş noktası ─────────────────────────

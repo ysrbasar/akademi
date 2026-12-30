@@ -18,15 +18,15 @@ export function DemoBanner() {
       <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-sm">
         <FlaskConical className="size-4 shrink-0" aria-hidden />
         <p className="min-w-0 flex-1">
-          <strong>Demo sürümü.</strong> Sunucu ve veritabanı yok: yaptığınız değişiklikler yalnızca bu tarayıcıda saklanır. E-posta, ödeme, Zoom ve
-          WhatsApp gönderimi yapılmaz.
+          <strong>Demo sürümü.</strong> <span className="sm:hidden">Veriler yalnızca bu tarayıcıda; ödeme ve Zoom yok.</span>
+          <span className="hidden sm:inline">Sunucu ve veritabanı yok: yaptığınız değişiklikler yalnızca bu tarayıcıda saklanır. E-posta, ödeme, Zoom ve WhatsApp gönderimi yapılmaz.</span>
         </p>
         <button
           type="button"
           onClick={() => setOpen(true)}
           className="inline-flex items-center gap-1.5 rounded-md border border-amber-400 bg-amber-50 px-2.5 py-1 font-semibold hover:bg-white"
         >
-          <RotateCcw className="size-3.5" aria-hidden /> Demoyu sıfırla
+          <RotateCcw className="size-3.5" aria-hidden /> <span className="sm:hidden">Sıfırla</span><span className="hidden sm:inline">Demoyu sıfırla</span>
         </button>
       </div>
       <ConfirmDialog

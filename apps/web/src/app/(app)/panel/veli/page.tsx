@@ -1,6 +1,7 @@
 'use client';
 import { CalendarDays, CreditCard, LineChart, Search } from 'lucide-react';
 import Link from 'next/link';
+import { NextLessonCard } from '@/components/demo/next-lesson';
 import { PendingWidget } from '@/components/panel/pending-widget';
 import { StudentList } from '@/components/panel/student-list';
 import { VerifyEmailBanner } from '@/components/panel/verify-email-banner';
@@ -39,9 +40,9 @@ export default function ParentDashboard() {
           </div>
         </Card>
         <div className="space-y-4">
-          <PendingWidget tour="lessons" icon={CalendarDays} phase={4} title="Yaklaşan dersler" description="Tanışma dersi ve rezervasyonlarınız, Zoom bağlantısı ve “Derse katıl” butonu burada görünecek." />
-          <PendingWidget tour="progress" icon={LineChart} phase={7} title="Gelişim karnesi" description="Öğretmen onaylı ders özetleri, işlenen konular ve ödevler burada toplanacak." />
-          <PendingWidget tour="payments" icon={CreditCard} phase={6} title="Ödemeler ve paketler" description="Ödeme geçmişi, ders kredileri ve faturalar. Kart bilgileriniz Odak’ta saklanmaz." />
+          <PendingWidget tour="lessons" demo={<NextLessonCard perspective="parent" />} demoHref="/panel/veli/dersler" icon={CalendarDays} phase={4} title="Yaklaşan dersler" description="Tanışma dersi ve rezervasyonlarınız, Zoom bağlantısı ve “Derse katıl” butonu burada görünecek." />
+          <PendingWidget tour="progress" demoHref="/panel/veli/gelisim" icon={LineChart} phase={7} title="Gelişim karnesi" description="Öğretmen onaylı ders özetleri, işlenen konular ve ödevler burada toplanacak." />
+          <PendingWidget tour="payments" demoHref="/panel/veli/odemeler" icon={CreditCard} phase={6} title="Ödemeler ve paketler" description="Ödeme geçmişi, ders kredileri ve faturalar. Kart bilgileriniz Odak’ta saklanmaz." />
         </div>
       </div>
     </div>

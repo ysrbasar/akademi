@@ -2,6 +2,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { BookOpen, CalendarDays, LineChart, NotebookPen, Users, Video } from 'lucide-react';
 import { EXAM_GOAL_LABELS, type ExamGoal } from '@odak/shared';
+import { NextLessonCard } from '@/components/demo/next-lesson';
 import { PendingWidget } from '@/components/panel/pending-widget';
 import { Avatar } from '@/components/ui/avatar';
 import { Card } from '@/components/ui/card';
@@ -34,13 +35,13 @@ export default function StudentDashboard() {
           </div>
         </Card>
       ) : null}
-      <PendingWidget tour="next-lesson" icon={Video} phase={4} title="Sıradaki dersin" description="Ders saati geldiğinde burada büyük bir “Derse katıl” butonu olacak." className="border-brand-200 bg-brand-50/40" />
+      <PendingWidget tour="next-lesson" demo={<NextLessonCard perspective="student" />} icon={Video} phase={4} title="Sıradaki dersin" description="Ders saati geldiğinde burada büyük bir “Derse katıl” butonu olacak." className="border-brand-200 bg-brand-50/40" />
       <div className="grid gap-4 md:grid-cols-2">
-        <PendingWidget tour="schedule" icon={CalendarDays} phase={4} title="Ders programım" description="Yaklaşan derslerin tarih ve saatleriyle." />
-        <PendingWidget tour="teachers" icon={Users} phase={4} title="Öğretmenlerim" description="Ders aldığın öğretmenler." />
-        <PendingWidget tour="homework" icon={BookOpen} phase={7} title="Ödevlerim" description="Teslim tarihleriyle ödevlerin." />
-        <PendingWidget tour="notes" icon={NotebookPen} phase={7} title="Ders notlarım" description="Öğretmeninin her dersten sonra hazırladığı özetler." />
-        <PendingWidget tour="progress" icon={LineChart} phase={7} title="Gelişimim" description="İlerlediğin konular ve sıradaki hedefin." className="md:col-span-2" />
+        <PendingWidget tour="schedule" demoHref="/panel/ogrenci/program" icon={CalendarDays} phase={4} title="Ders programım" description="Yaklaşan derslerin tarih ve saatleriyle." />
+        <PendingWidget tour="teachers" demoHref="/panel/ogrenci/program" icon={Users} phase={4} title="Öğretmenlerim" description="Ders aldığın öğretmenler." />
+        <PendingWidget tour="homework" demoHref="/panel/ogrenci/odevler" icon={BookOpen} phase={7} title="Ödevlerim" description="Teslim tarihleriyle ödevlerin." />
+        <PendingWidget tour="notes" demoHref="/panel/ogrenci/gelisim" icon={NotebookPen} phase={7} title="Ders notlarım" description="Öğretmeninin her dersten sonra hazırladığı özetler." />
+        <PendingWidget tour="progress" demoHref="/panel/ogrenci/gelisim" icon={LineChart} phase={7} title="Gelişimim" description="İlerlediğin konular ve sıradaki hedefin." className="md:col-span-2" />
       </div>
     </div>
   );
